@@ -22,33 +22,33 @@ public class Main {
     ChatServer s = new ChatServer(host, port);
     s.startServer();
 
-//    ExecutorService es = Executors.newCachedThreadPool();
-//    List<ChatClientTask> ctasks = new ArrayList<>();
-//
-//    for (String line : test) {
-//      String[] elts = line.split("\t");
-//      String id = elts[0];
-//      int wait = Integer.valueOf(elts[1]);
-//      List<String> msgs = new ArrayList<>();
-//      for (int i = 2; i < elts.length; i++) msgs.add(elts[i] + ", mówię ja, " +id);
-//      ChatClient c = new ChatClient(host, port, id);
-//      ChatClientTask ctask = ChatClientTask.create(c, msgs, wait);
-//      ctasks.add(ctask);
-//      es.execute(ctask);
-//    }
-//    ctasks.forEach( task -> {
-//      try {
-//        task.get();
-//      } catch (InterruptedException | ExecutionException exc) {
-//        System.out.println("*** " + exc);
-//      }
-//    });
-//    es.shutdown();
+    ExecutorService es = Executors.newCachedThreadPool();
+    List<ChatClientTask> ctasks = new ArrayList<>();
+
+    for (String line : test) {
+      String[] elts = line.split("\t");
+      String id = elts[0];
+      int wait = Integer.valueOf(elts[1]);
+      List<String> msgs = new ArrayList<>();
+      for (int i = 2; i < elts.length; i++) msgs.add(elts[i] + ", mówię ja, " +id);
+      ChatClient c = new ChatClient(host, port, id);
+      ChatClientTask ctask = ChatClientTask.create(c, msgs, wait);
+      ctasks.add(ctask);
+      es.execute(ctask);
+    }
+    ctasks.forEach( task -> {
+      try {
+        task.get();
+      } catch (InterruptedException | ExecutionException exc) {
+        System.out.println("*** " + exc);
+      }
+    });
+    es.shutdown();
     s.stopServer();
 
     System.out.println("\n=== Server log ===");
-//    System.out.println(s.getServerLog());
+    System.out.println(s.getServerLog());
 
-//    ctasks.forEach(t -> System.out.println(t.getClient().getChatView()));
+    ctasks.forEach(t -> System.out.println(t.getClient().getChatView()));
   }
 }

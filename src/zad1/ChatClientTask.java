@@ -11,6 +11,7 @@ import java.util.concurrent.FutureTask;
 
 public class ChatClientTask extends FutureTask<Void> {
     private final ChatClient client;
+
     public ChatClientTask(Callable<Void> callable, ChatClient client) {
         super(callable);
         this.client = client;
@@ -36,5 +37,9 @@ public class ChatClientTask extends FutureTask<Void> {
             return null;
         };
         return new ChatClientTask(callable, client);
+    }
+
+    public ChatClient getClient() {
+        return client;
     }
 }

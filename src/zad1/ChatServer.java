@@ -9,23 +9,16 @@ package zad1;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
-import java.net.ServerSocket;
-import java.nio.ByteBuffer;
-import java.nio.channels.SelectionKey;
-import java.nio.channels.Selector;
-import java.nio.channels.ServerSocketChannel;
-import java.nio.channels.SocketChannel;
+import java.nio.*;
+import java.nio.channels.*;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 public class ChatServer {
-    private String host;
-    private int port;
+    private final String host;
+    private final int port;
     private ServerSocketChannel serverSocket;
     private Selector pieszy;
     private final DateTimeFormatter date = DateTimeFormatter.ofPattern("HH:mm:ss.SSS");
@@ -33,7 +26,7 @@ public class ChatServer {
     private final Map<SocketChannel, StringBuilder> clientBuffers = new HashMap<>();
     private final List<String> logs = new ArrayList<>();
 
-    private boolean running = false;
+    private volatile boolean running = false;
 
     private Thread serverThread;
 
@@ -44,9 +37,10 @@ public class ChatServer {
     }
 
     public void startServer() {
-        serverThread = new Thread(()->{
+        serverThread = new Thread(() -> {
             try (Selector sel = Selector.open();
-                 ServerSocketChannel ssc = ServerSocketChannel.open()){
+                 ServerSocketChannel ssc = ServerSocketChannel.open()) {
+
                 pieszy = sel;
                 serverSocket = ssc;
                 serverSocket.configureBlocking(false);
@@ -54,16 +48,15 @@ public class ChatServer {
                 serverSocket.register(pieszy, SelectionKey.OP_ACCEPT);
 
                 running = true;
-                System.out.println("Server started");
+                System.out.println("Server started\n");
+
                 handleEverything();
 
-            }catch (IOException e){
-                throw new RuntimeException(e);
-            }finally {
+            } catch (IOException e) {
+                e.printStackTrace();
+            } finally {
                 running = false;
             }
-
-
         });
 
         serverThread.start();
@@ -81,7 +74,7 @@ public class ChatServer {
                 if (key.isValid()) {
                     try {
                         if (key.isAcceptable()) {
-                            handleAccept(key);
+                            handleAccept();
                         }
                         if (key.isReadable()) {
                             handleRead(key);
@@ -119,10 +112,10 @@ public class ChatServer {
         StringBuilder sb = clientBuffers.get(client);
         sb.append(receivedData);
 
-        int newlineIdx;
-        while ((newlineIdx = sb.indexOf("\n")) != -1) {
-            String fullMessage = sb.substring(0, newlineIdx).trim();
-            sb.delete(0, newlineIdx + 1);
+        int newline;
+        while ((newline = sb.indexOf("\n")) != -1) {
+            String fullMessage = sb.substring(0, newline).trim();
+            sb.delete(0, newline + 1);
 
             if (!fullMessage.isEmpty()) {
                 processMessage(client, fullMessage);
@@ -130,7 +123,7 @@ public class ChatServer {
         }
     }
 
-    private void handleAccept(SelectionKey key) throws IOException {
+    private void handleAccept() throws IOException {
         try {
             SocketChannel client;
             while ((client = serverSocket.accept()) != null) {
@@ -147,6 +140,7 @@ public class ChatServer {
 
     private void processMessage(SocketChannel client, String req) throws IOException {
         String broadcastMsg = "";
+        boolean shouldDisconnect = false;
 
         if (req.startsWith("LOGIN:")) {
             String id = req.substring(6);
@@ -155,7 +149,7 @@ public class ChatServer {
         } else if (req.equals("LOGOUT")) {
             String id = clientsMap.get(client);
             broadcastMsg = id + " logged out";
-            disconnectClient(client, client.keyFor(pieszy));
+            shouldDisconnect = true;
         } else if (req.startsWith("MSG:")) {
             String id = clientsMap.get(client);
             String text = req.substring(4);
@@ -171,15 +165,21 @@ public class ChatServer {
 
             broadcastToAll(broadcastMsg + "\n");
         }
+
+        if (shouldDisconnect) {
+            disconnectClient(client, client.keyFor(pieszy));
+        }
     }
 
     private void broadcastToAll(String msg) throws IOException {
         ByteBuffer buffer = ByteBuffer.wrap(msg.getBytes(StandardCharsets.UTF_8));
         for (SelectionKey key : pieszy.keys()) {
-            if (key.isValid() && key.channel() instanceof SocketChannel) {
-                SocketChannel target = (SocketChannel) key.channel();
-                buffer.rewind();
-                target.write(buffer);
+            if (key.isValid() && key.channel() instanceof SocketChannel target) {
+
+                if (clientsMap.containsKey(target)) {
+                    buffer.rewind();
+                    target.write(buffer);
+                }
             }
         }
     }
@@ -191,22 +191,33 @@ public class ChatServer {
             if (key != null) key.cancel();
             try {
                 client.close();
-            } catch (IOException e) {
+            } catch (IOException ignore) {
             }
         }
     }
 
-    public void stopServer(){
+    public void stopServer() {
         running = false;
         System.out.println("Server stopped");
+
+        if (pieszy != null) {
+            pieszy.wakeup();
+        }
+
         if (serverThread != null) {
             serverThread.interrupt();
+        }
+
+        try {
+            if (serverSocket != null) serverSocket.close();
+            if (pieszy != null) pieszy.close();
+        } catch (IOException ignored) {
         }
     }
 
     public String getServerLog() {
         synchronized (logs) {
-            return String.join("\n", logs);
+            return String.join("\n", logs) + '\n';
         }
     }
 }
